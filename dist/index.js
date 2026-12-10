@@ -12991,7 +12991,7 @@ function buildAgyToolResult(args, result) {
   }
   const header = [
     `## agy result`,
-    `tier: ${args.tier ?? "hydrogen-4-med"}`,
+    args.model ? `model: ${args.model}` : `tier: ${args.tier ?? "hydrogen-4-med"}`,
     `duration: ${result.durationMs}ms`,
     `exit: ${result.exitCode}`,
     args.sandbox ? `sandbox: true` : "",
@@ -13063,6 +13063,12 @@ agy starts from zero, so the prompt must stand alone:
 | \`model\` | Exact model override. Values starting with \`-\` are rejected. \`tier\` is still validated first. |
 
 Output caps: stdout is cut at 100,000 bytes, and stderr is shown at 2,000 chars (the plugin captures 64 KB of stderr internally, for classification only). Truncated stdout is cut at the cap and carries a \`[truncated ...]\` marker, so look for the marker. A suspiciously short result is something else (a denied tool, \`EMPTY_OUTPUT\`, an early exit), not truncation.
+
+## Pick the model
+
+**Default: Orchestrator (Neon).** Pass \`model: "Orchestrator (Neon)"\` (slug: \`gemini-pro-orchestrator-neon\`) and omit \`tier\` \u2014 a supplied tier is validated first even when \`model\` is set. Orchestrator pairs a Neon planner with a Hydrogen executor, hands control back when a step goes wrong, and reviews progress; it costs more quota than a single model but holds multi-step work better. Variants: \`gemini-pro-orchestrator\` (Carbon planner) and \`gemini-pro-orchestrator-argon\` (Argon).
+
+Use a plain \`tier\` only when the task is small enough that planning adds nothing: \`hydrogen-4-med\` for routine bulk work, \`claude-sonnet-5-5-hi\` for code correctness and review, \`claude-opus-5-5-hi\` for the hardest merges and a second opinion on a risky diff.
 
 ## Pick the tier
 
@@ -13214,7 +13220,7 @@ function buildAgyV2ToolResult(result, args = {}) {
   }
   const header = [
     `## agy result`,
-    `tier: ${args.tier ?? "hydrogen-4-med"}`,
+    args.model ? `model: ${args.model}` : `tier: ${args.tier ?? "hydrogen-4-med"}`,
     `duration: ${result.durationMs}ms`,
     `exit: ${result.exitCode}`,
     args.sandbox ? `sandbox: true` : "",

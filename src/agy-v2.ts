@@ -114,7 +114,7 @@ export function buildAgyV2ToolResult(
 
   const header = [
     `## agy result`,
-    `tier: ${args.tier ?? "hydrogen-4-med"}`,
+    args.model ? `model: ${args.model}` : `tier: ${args.tier ?? "hydrogen-4-med"}`,
     `duration: ${result.durationMs}ms`,
     `exit: ${result.exitCode}`,
     args.sandbox ? `sandbox: true` : "",
