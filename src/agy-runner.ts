@@ -59,8 +59,16 @@ export interface AgyPolicy {
   allowYolo: boolean;
 }
 
+export type AgyMode = "default" | "accept-edits" | "auto" | "plan";
+
 export interface AgyOptions {
   prompt: string;
+  /**
+   * agy execution mode. In headless print runs nobody can answer a permission
+   * prompt, so `accept-edits` is the default: file edits apply, terminal
+   * commands stay governed by the host's permission rules.
+   */
+  mode?: AgyMode;
   tier?: Tier;
   dir?: string;
   timeout?: string | number;
@@ -173,8 +181,19 @@ export function buildChildEnv(
  * Resolve the host policy: explicit overrides win, then `AGY_WORKSPACE_ROOT`
  * / `AGY_ALLOW_YOLO=1`, then the current working directory and "no yolo".
  */
+let defaultWorkspaceRoot: string | undefined;
+
+/** Host-provided default workspace root, e.g. the OpenCode session directory. */
+export function setDefaultWorkspaceRoot(dir: string | undefined): void {
+  defaultWorkspaceRoot = dir;
+}
+
 export function resolvePolicy(overrides: Partial<AgyPolicy> = {}): AgyPolicy {
-  const root = overrides.workspaceRoot ?? process.env.AGY_WORKSPACE_ROOT ?? process.cwd();
+  const root =
+    overrides.workspaceRoot ??
+    process.env.AGY_WORKSPACE_ROOT ??
+    defaultWorkspaceRoot ??
+    process.cwd();
   return {
     workspaceRoot: canonicalDir(root, "workspace root"),
     allowYolo: overrides.allowYolo ?? process.env.AGY_ALLOW_YOLO === "1",
@@ -406,6 +425,20 @@ export function parseConversationIdFromLog(log: string): string | undefined {
   return undefined;
 }
 
+const AGY_MODES: readonly AgyMode[] = ["default", "accept-edits", "auto", "plan"];
+
+function normalizeMode(mode: AgyMode | undefined): AgyMode {
+  if (mode === undefined) return "accept-edits";
+  if (!AGY_MODES.includes(mode)) {
+    throw new AgyError(
+      `mode must be one of ${AGY_MODES.join(", ")}`,
+      "INVALID_ARGUMENT",
+      { argument: "mode" }
+    );
+  }
+  return mode;
+}
+
 function assertBoolean(opts: AgyOptions, key: "yolo" | "sandbox" | "continue"): void {
   const value = opts[key];
   if (value !== undefined && typeof value !== "boolean") {
@@ -495,7 +528,8 @@ function prepareAgy(opts: AgyOptions): PreparedAgy {
   }
 
   const timeout = normalizeTimeout(opts.timeout);
-  const args: string[] = ["--model", model, "--print-timeout", timeout];
+  const mode = normalizeMode(opts.mode);
+  const args: string[] = ["--model", model, "--print-timeout", timeout, "--mode", mode];
 
   if (dir) args.push("--add-dir", dir);
   if (opts.project) args.push("--project", opts.project);

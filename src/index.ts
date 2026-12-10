@@ -76,6 +76,13 @@ const v1Server: Plugin = async (ctx) => {
             .optional()
             .describe("Auto-approve every tool inside agy (--dangerously-skip-permissions). Requires sandbox: true and host consent (AGY_ALLOW_YOLO=1); otherwise the call is rejected with YOLO_NOT_APPROVED."),
 
+          mode: tool.schema
+            .enum(["default", "accept-edits", "auto", "plan"])
+            .optional()
+            .describe(
+              "agy execution mode (--mode). Defaults to 'accept-edits' so file edits apply in headless runs; terminal commands stay permission-gated."
+            ),
+
           sandbox: tool.schema
             .boolean()
             .optional()
@@ -105,6 +112,7 @@ const v1Server: Plugin = async (ctx) => {
               dir: args.dir,
               project: args.project,
               timeout: args.timeout,
+              mode: args.mode,
               yolo: args.yolo,
               sandbox: args.sandbox,
               continue: args.continue,
@@ -177,10 +185,13 @@ const v1Server: Plugin = async (ctx) => {
   };
 };
 
-const AgyPlugin = v1Server as UniversalAgyPlugin;
-AgyPlugin.id = "opencode-agy";
-AgyPlugin.server = v1Server;
-AgyPlugin.setup = setupV2Plugin;
+// OpenCode 2.x requires a plain definition object with `id` and `setup`.
+// Legacy V1 consumers still reach the server hook through `.server`.
+const AgyPlugin = {
+  id: "opencode-agy",
+  setup: setupV2Plugin,
+  server: v1Server,
+} as unknown as UniversalAgyPlugin;
 
 // The entry module's runtime export surface MUST stay exactly { default }:
 // opencode 1.19.4's legacy plugin loader walks every runtime export and

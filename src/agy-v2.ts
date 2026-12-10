@@ -1,4 +1,4 @@
-import { runAgy, AgyError, isValidConversationId, redactError, scrubSecrets, type AgyResult } from "./agy-runner";
+import { runAgy, AgyError, isValidConversationId, redactError, scrubSecrets, setDefaultWorkspaceRoot, type AgyResult } from "./agy-runner";
 import { createAgyCommand, upsertRegistryEntry } from "./agy-command";
 import agySkillMarkdown from "../skills/opencode-agy/SKILL.md";
 
@@ -66,6 +66,12 @@ export const AGY_V2_TOOL_SCHEMA = {
       description:
         "Run agy with terminal restrictions enabled (--sandbox). Recommended when giving broad permissions. " +
         "Does not restrict file reads — only restricts terminal commands.",
+    },
+    mode: {
+      type: "string",
+      enum: ["default", "accept-edits", "auto", "plan"],
+      description:
+        "agy execution mode (--mode). Defaults to 'accept-edits': file edits apply without a prompt nobody can answer in headless runs, while terminal commands stay governed by host permissions. Use 'plan' for read-only analysis.",
     },
     continue: {
       type: "boolean",
@@ -250,6 +256,13 @@ async function registerAgySkill(ctx: any): Promise<void> {
 export async function setupV2Plugin(ctx: any): Promise<void> {
   if (!ctx || typeof ctx !== "object") return;
 
+  // Default the child's working directory to the session's project instead of
+  // the OpenCode server's cwd (often $HOME), so edits land where the user works.
+  const sessionDir = ctx.location?.directory;
+  if (typeof sessionDir === "string" && sessionDir.length > 0) {
+    setDefaultWorkspaceRoot(sessionDir);
+  }
+
   if (typeof ctx.tool?.transform === "function") {
     await ctx.tool.transform((editor: any) => {
       upsertRegistryEntry(editor, "agy", {
@@ -273,6 +286,7 @@ export async function setupV2Plugin(ctx: any): Promise<void> {
               dir: args.dir,
               project: args.project,
               timeout: args.timeout,
+              mode: args.mode,
               yolo: args.yolo,
               sandbox: args.sandbox,
               continue: args.continue,

@@ -296,11 +296,14 @@ describe("Task 3: Universal Dual-Export Entrypoint", () => {
     };
   };
 
-  test("Loader Pattern 1: Default callable AgyPlugin(mockV1Ctx)", async () => {
+  test("Loader Pattern 1: default is a definition object with id + setup (OpenCode 2.x)", async () => {
     const mod = await import("../src/index");
-    expect(typeof mod.default).toBe("function");
+    expect(typeof mod.default).toBe("object");
+    expect(mod.default.id).toBe("opencode-agy");
+    expect(typeof mod.default.setup).toBe("function");
 
-    const hooks = await mod.default(fakeV1Ctx());
+    // Legacy V1 hook stays reachable through .server
+    const hooks = await (mod.default as any).server(fakeV1Ctx());
     expect(hooks).toBeDefined();
     expect(hooks.tool?.agy).toBeDefined();
     expect(hooks.config).toBeDefined();

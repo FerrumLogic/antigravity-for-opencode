@@ -1,8 +1,8 @@
 # Dependencies
 node_modules/
 
-# Build output
-dist/
+# Build output: committed in this fork so the plugin can be installed from git
+# (upstream builds it on publish).
 
 # Local history / session data
 .history/
