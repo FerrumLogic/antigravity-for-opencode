@@ -280,10 +280,22 @@ export async function setupV2Plugin(ctx: any): Promise<void> {
         parameters: AGY_V2_TOOL_SCHEMA,
         execute: async (args: any, context?: any) => {
           try {
+            // Prefer the project of the invoking session when the host exposes it.
+            let workspaceRoot: string | undefined;
+            try {
+              if (context?.sessionID && typeof ctx.session?.get === "function") {
+                const session = await ctx.session.get({ sessionID: context.sessionID });
+                const dir = session?.directory ?? session?.location?.directory;
+                if (typeof dir === "string" && dir.length > 0) workspaceRoot = dir;
+              }
+            } catch {
+              // best effort: fall back to the plugin location / cwd
+            }
             const result = await runAgy({
               prompt: args.prompt,
               tier: args.tier,
               dir: args.dir,
+              policy: workspaceRoot ? { workspaceRoot } : undefined,
               project: args.project,
               timeout: args.timeout,
               mode: args.mode,

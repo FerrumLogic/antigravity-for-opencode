@@ -100,3 +100,9 @@ agy-side failures come back as `AGY_ERROR [CODE]` with a message, a `details` ob
 ## After the call
 
 Read the returned diff or file list, run the tests yourself, and check the task actually happened rather than being described. A clean agy summary is a claim. If the work landed wrong, fix it or send one follow-up with the specific defect inside the same `conversation` instead of starting over.
+
+## Working directory and file edits
+
+- **Always pass `dir` with the absolute project path** for any task that reads or changes project files. Without it the child inherits the plugin's workspace root, which on some hosts is the OpenCode server's own working directory rather than the session project, so assets and edits can land in the wrong place.
+- `mode` defaults to `accept-edits`: file edits apply without a permission prompt, because a headless run has nobody to answer one. Terminal commands stay governed by the host's permission rules. Use `mode: "plan"` for read-only analysis.
+- Do not ask the user to enable `AGY_ALLOW_YOLO` just to make writes happen. That switch is only for deliberately skipping every permission inside agy (`yolo: true` also requires `sandbox: true`).
