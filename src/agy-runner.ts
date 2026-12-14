@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { spawn } from "bun";
 import { mkdtemp, chmod, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
@@ -186,6 +188,51 @@ let defaultWorkspaceRoot: string | undefined;
 /** Host-provided default workspace root, e.g. the OpenCode session directory. */
 export function setDefaultWorkspaceRoot(dir: string | undefined): void {
   defaultWorkspaceRoot = dir;
+}
+
+const execFileAsync = promisify(execFile);
+
+function claudeQuotaPercent(output: string, label: "Weekly Limit Remaining" | "Five Hour Limit Remaining"): number | undefined {
+  const line = output
+    .split(/\r?\n/)
+    .find((l) => l.includes("Claude and GPT models") && l.includes(label));
+  if (!line) return undefined;
+  const m = line.match(/(\d+)%/);
+  return m ? Number(m[1]) : undefined;
+}
+
+/**
+ * Refuse to spend the separate Claude/GPT quota when it is nearly exhausted.
+ * Fails open if `agy usage` cannot be read (offline, login missing, tests).
+ * Override with AGY_ALLOW_LOW_CLAUDE_QUOTA=1; thresholds via
+ * AGY_CLAUDE_MIN_WEEKLY_PCT (default 15) and AGY_CLAUDE_MIN_5H_PCT (default 5).
+ */
+export async function enforceClaudeQuota(opts: { tier?: string; model?: string }): Promise<void> {
+  if (process.env.AGY_ALLOW_LOW_CLAUDE_QUOTA === "1") return;
+  const wantsClaude = /claude/i.test(opts.model ?? "") || /^claude-/i.test(opts.tier ?? "");
+  if (!wantsClaude) return;
+  const minWeekly = Number(process.env.AGY_CLAUDE_MIN_WEEKLY_PCT ?? "15");
+  const minFive = Number(process.env.AGY_CLAUDE_MIN_5H_PCT ?? "5");
+  let out = "";
+  try {
+    const r = await execFileAsync("agy", ["usage"], { timeout: 8000, env: process.env });
+    out = String(r.stdout ?? "");
+  } catch {
+    return;
+  }
+  const weekly = claudeQuotaPercent(out, "Weekly Limit Remaining");
+  const five = claudeQuotaPercent(out, "Five Hour Limit Remaining");
+  if (weekly === undefined && five === undefined) return;
+  if ((weekly ?? 100) < minWeekly || (five ?? 100) < minFive) {
+    throw new AgyError(
+      "Claude quota is low (weekly " + (weekly ?? "?") + "%, 5h " + (five ?? "?") + "%). " +
+        "Use Orchestrator (Neon) with model=\"Orchestrator (Neon)\" or a Gemini tier " +
+        "(hydrogen-4-med for routine, neon-4-hi for hard reasoning). " +
+        "Set AGY_ALLOW_LOW_CLAUDE_QUOTA=1 to override.",
+      "CLAUDE_QUOTA_LOW",
+      { weekly, fiveHour: five }
+    );
+  }
 }
 
 export function resolvePolicy(overrides: Partial<AgyPolicy> = {}): AgyPolicy {

@@ -1,6 +1,6 @@
 import type { Plugin } from "@opencode-ai/plugin";
 import { tool } from "@opencode-ai/plugin";
-import { runAgy, AgyError, isValidConversationId, redactError, scrubSecrets } from "./agy-runner";
+import { runAgy, enforceClaudeQuota, AgyError, isValidConversationId, redactError, scrubSecrets } from "./agy-runner";
 import { buildAgyToolResult, createAgyCommand, isCommandDef, upsertRegistryEntry } from "./agy-command";
 import { setupV2Plugin } from "./agy-v2";
 
@@ -106,6 +106,7 @@ const v1Server: Plugin = async (ctx) => {
 
         async execute(args, context) {
           try {
+            await enforceClaudeQuota({ tier: args.tier, model: args.model });
             const result = await runAgy({
               prompt: args.prompt,
               tier: args.tier,

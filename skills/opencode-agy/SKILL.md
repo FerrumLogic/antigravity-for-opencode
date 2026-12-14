@@ -48,7 +48,9 @@ Output caps: stdout is cut at 100,000 bytes, and stderr is shown at 2,000 chars 
 
 **When the task is unclear, multi-step, or bulky, default to Orchestrator (Neon).** Pass `model: "Orchestrator (Neon)"` (slug: `gemini-pro-orchestrator-neon`) and omit `tier` — a supplied tier is validated first even when `model` is set. Orchestrator pairs a Neon planner with a Hydrogen executor, hands control back when a step goes wrong, and reviews progress; it costs more quota than a single model but holds multi-step work better. Variants: `gemini-pro-orchestrator` (Carbon planner) and `gemini-pro-orchestrator-argon` (Argon).
 
-Use a plain `tier` only when the task is small enough that planning adds nothing: `hydrogen-4-med` for routine bulk work, `claude-sonnet-5-5-hi` for code correctness and review, `claude-opus-5-5-hi` for the hardest merges and a second opinion on a risky diff.
+Use a plain `tier` only when the task is small enough that planning adds nothing: `hydrogen-4-med` for routine bulk work, `neon-4-hi` for hard reasoning on a single model.
+
+**Claude tiers burn a separate, small quota.** Do not pick `claude-*` on your own; use them only when the user explicitly asks for Claude. The plugin enforces this: a `claude-*` call is rejected with `AGY_ERROR [CLAUDE_QUOTA_LOW]` while the Claude weekly or 5-hour quota is below the threshold (defaults 15% weekly / 5% 5-hour). When that error appears, fall back to `Orchestrator (Neon)` or a Gemini tier — do not retry Claude.
 
 ## Pick the tier
 

@@ -1,4 +1,4 @@
-import { runAgy, AgyError, isValidConversationId, redactError, scrubSecrets, setDefaultWorkspaceRoot, type AgyResult } from "./agy-runner";
+import { runAgy, enforceClaudeQuota, AgyError, isValidConversationId, redactError, scrubSecrets, setDefaultWorkspaceRoot, type AgyResult } from "./agy-runner";
 import { createAgyCommand, upsertRegistryEntry } from "./agy-command";
 import agySkillMarkdown from "../skills/opencode-agy/SKILL.md";
 
@@ -291,6 +291,7 @@ export async function setupV2Plugin(ctx: any): Promise<void> {
             } catch {
               // best effort: fall back to the plugin location / cwd
             }
+            await enforceClaudeQuota({ tier: args.tier, model: args.model });
             const result = await runAgy({
               prompt: args.prompt,
               tier: args.tier,

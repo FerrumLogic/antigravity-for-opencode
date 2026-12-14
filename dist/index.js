@@ -12344,6 +12344,8 @@ function tool(input) {
 }
 tool.schema = exports_external;
 // src/agy-runner.ts
+import { execFile } from "child_process";
+import { promisify } from "util";
 var {spawn } = globalThis.Bun;
 import { mkdtemp, chmod, rm } from "fs/promises";
 import { realpathSync } from "fs";
@@ -12417,6 +12419,37 @@ function buildChildEnv(baseEnv = process.env) {
 var defaultWorkspaceRoot;
 function setDefaultWorkspaceRoot(dir) {
   defaultWorkspaceRoot = dir;
+}
+var execFileAsync = promisify(execFile);
+function claudeQuotaPercent(output, label) {
+  const line = output.split(/\r?\n/).find((l) => l.includes("Claude and GPT models") && l.includes(label));
+  if (!line)
+    return;
+  const m = line.match(/(\d+)%/);
+  return m ? Number(m[1]) : undefined;
+}
+async function enforceClaudeQuota(opts) {
+  if (process.env.AGY_ALLOW_LOW_CLAUDE_QUOTA === "1")
+    return;
+  const wantsClaude = /claude/i.test(opts.model ?? "") || /^claude-/i.test(opts.tier ?? "");
+  if (!wantsClaude)
+    return;
+  const minWeekly = Number(process.env.AGY_CLAUDE_MIN_WEEKLY_PCT ?? "15");
+  const minFive = Number(process.env.AGY_CLAUDE_MIN_5H_PCT ?? "5");
+  let out = "";
+  try {
+    const r = await execFileAsync("agy", ["usage"], { timeout: 8000, env: process.env });
+    out = String(r.stdout ?? "");
+  } catch {
+    return;
+  }
+  const weekly = claudeQuotaPercent(out, "Weekly Limit Remaining");
+  const five = claudeQuotaPercent(out, "Five Hour Limit Remaining");
+  if (weekly === undefined && five === undefined)
+    return;
+  if ((weekly ?? 100) < minWeekly || (five ?? 100) < minFive) {
+    throw new AgyError("Claude quota is low (weekly " + (weekly ?? "?") + "%, 5h " + (five ?? "?") + "%). " + 'Use Orchestrator (Neon) with model="Orchestrator (Neon)" or a Gemini tier ' + "(hydrogen-4-med for routine, neon-4-hi for hard reasoning). " + "Set AGY_ALLOW_LOW_CLAUDE_QUOTA=1 to override.", "CLAUDE_QUOTA_LOW", { weekly, fiveHour: five });
+  }
 }
 function resolvePolicy(overrides = {}) {
   const root = overrides.workspaceRoot ?? process.env.AGY_WORKSPACE_ROOT ?? defaultWorkspaceRoot ?? process.cwd();
@@ -13068,7 +13101,9 @@ Output caps: stdout is cut at 100,000 bytes, and stderr is shown at 2,000 chars 
 
 **When the task is unclear, multi-step, or bulky, default to Orchestrator (Neon).** Pass \`model: "Orchestrator (Neon)"\` (slug: \`gemini-pro-orchestrator-neon\`) and omit \`tier\` \u2014 a supplied tier is validated first even when \`model\` is set. Orchestrator pairs a Neon planner with a Hydrogen executor, hands control back when a step goes wrong, and reviews progress; it costs more quota than a single model but holds multi-step work better. Variants: \`gemini-pro-orchestrator\` (Carbon planner) and \`gemini-pro-orchestrator-argon\` (Argon).
 
-Use a plain \`tier\` only when the task is small enough that planning adds nothing: \`hydrogen-4-med\` for routine bulk work, \`claude-sonnet-5-5-hi\` for code correctness and review, \`claude-opus-5-5-hi\` for the hardest merges and a second opinion on a risky diff.
+Use a plain \`tier\` only when the task is small enough that planning adds nothing: \`hydrogen-4-med\` for routine bulk work, \`neon-4-hi\` for hard reasoning on a single model.
+
+**Claude tiers burn a separate, small quota.** Do not pick \`claude-*\` on your own; use them only when the user explicitly asks for Claude. The plugin enforces this: a \`claude-*\` call is rejected with \`AGY_ERROR [CLAUDE_QUOTA_LOW]\` while the Claude weekly or 5-hour quota is below the threshold (defaults 15% weekly / 5% 5-hour). When that error appears, fall back to \`Orchestrator (Neon)\` or a Gemini tier \u2014 do not retry Claude.
 
 ## Pick the tier
 
@@ -13360,6 +13395,7 @@ async function setupV2Plugin(ctx) {
                   workspaceRoot = dir;
               }
             } catch {}
+            await enforceClaudeQuota({ tier: args.tier, model: args.model });
             const result = await runAgy({
               prompt: args.prompt,
               tier: args.tier,
@@ -13417,6 +13453,7 @@ var v1Server = async (ctx) => {
         },
         async execute(args, context) {
           try {
+            await enforceClaudeQuota({ tier: args.tier, model: args.model });
             const result = await runAgy({
               prompt: args.prompt,
               tier: args.tier,
